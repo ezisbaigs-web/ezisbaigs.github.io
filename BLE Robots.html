@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#000957">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="manifest.json">
+    <title>RC Pults - Web Bluetooth PWA</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            margin: 0;
+            overflow-x: hidden;
+            touch-action: pan-y;
+            user-select: none;
+        }
+
+        .tab-header {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            background-color: #000957;
+            border-bottom: 2px solid #00adb5;
+            height: 42px;
+            padding: 0 8px;
+            box-sizing: border-box;
+        }
+        .tab-btn {
+            background: none;
+            border: none;
+            color: #888;
+            padding: 8px 16px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            outline: none;
+        }
+        .tab-btn.active {
+            color: #00ff88;
+            border-bottom: 3px solid #00ff88;
+        }
+        .ble-connect-btn {
+            background-color: #00adb5;
+            color: #111;
+            border: none;
+            border-radius: 8px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .ble-connect-btn.connected {
+            background-color: #00ff88;
+            color: #111;
+        }
+
+        .tab-content { padding: 5px; }
+
+        #setup-tab {
+            height: calc(100vh - 46px);
+            overflow-y: auto;
+            box-sizing: border-box;
+            padding-bottom: 30px;
+            touch-action: pan-y;
+        }
+
+        #status-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-size: 11px;
+            margin: 2px 0;
+        }
+        #status-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background-color: #ff3333; box-shadow: 0 0 6px #ff3333;
+        }
+        #status-text { color: #ff3333; font-weight: bold; }
+
+        .info-panel {
+            display: flex; justify-content: space-around; flex-wrap: wrap; gap: 4px;
+            margin: 2px auto; max-width: 245px;
+            font-size: 10px; font-weight: bold;
+        }
+        #battery-info { color: #ffce00; transition: color 0.3s; }
+        #signal-info { color: #00adb5; }
+        #dist-info { color: #00ff88; transition: color 0.2s; }
+        #state-info {
+            width: 100%;
+            font-size: 10px;
+            font-weight: bold;
+            color: #00adb5;
+            margin-top: 1px;
+        }
+
+        .telemetry-bar-container {
+            max-width: 210px; margin: 2px auto;
+            font-size: 10px; text-align: left;
+        }
+        .bar-label { display: flex; justify-content: space-between; margin-bottom: 1px; color: #00adb5; }
+        .progress-bar {
+            width: 100%; height: 6px; background: #222;
+            border-radius: 3px; overflow: hidden; border: 1px solid #00adb5; margin-bottom: 3px;
+        }
+        .progress-fill { width: 50%; height: 100%; background: #00ff88; transition: width 0.05s linear; }
+
+        .dashboard-layout {
+            display: flex;
+            justify-content: space-between;
+            align-items: stretch;
+            width: 100vw;
+            height: calc(100vh - 54px);
+            padding: 4px 18px 10px 18px;
+            box-sizing: border-box;
+            touch-action: none;
+        }
+
+        .throttle-zone {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            width: 72px;
+            height: 100%;
+        }
+
+        .linear-slider-v {
+            width: 66px;
+            flex-grow: 1;
+            background: #000957;
+            border-radius: 33px;
+            position: relative;
+            border: 4px solid #00adb5;
+            box-shadow: 0 0 15px rgba(0, 173, 181, 0.5);
+            touch-action: none;
+            box-sizing: border-box;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .linear-slider-v.cruise-mode {
+            border-color: #00ff88;
+            box-shadow: 0 0 16px rgba(0, 255, 136, 0.65);
+        }
+
+        .slider-center-line-v {
+            position: absolute;
+            top: 50%;
+            left: 10%;
+            width: 80%;
+            height: 2px;
+            background-color: rgba(0, 173, 181, 0.45);
+            transform: translateY(-50%);
+            pointer-events: none;
+        }
+
+        .center-panel-wrapper {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            flex-grow: 1;
+            max-width: 230px;
+            padding: 0 6px;
+        }
+
+        .center-control-zone {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 4px;
+            width: 100%;
+            max-width: 185px;
+            margin-bottom: 2px;
+        }
+
+        .steering-zone {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 220px;
+            height: 100%;
+        }
+
+        .linear-slider-h {
+            width: 215px;
+            height: 66px;
+            background: #000957;
+            border-radius: 33px;
+            position: relative;
+            border: 4px solid #00adb5;
+            box-shadow: 0 0 15px rgba(0, 173, 181, 0.5);
+            touch-action: none;
+            box-sizing: border-box;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .linear-slider-h.gyro-mode {
+            border-color: #ffce00;
+            box-shadow: 0 0 15px rgba(255, 206, 0, 0.5);
+        }
+
+        .slider-center-line-h {
+            position: absolute;
+            left: 50%;
+            top: 10%;
+            width: 2px;
+            height: 80%;
+            background-color: rgba(0, 173, 181, 0.45);
+            transform: translateX(-50%);
+            pointer-events: none;
+        }
+
+        .linear-stick {
+            width: 52px;
+            height: 52px;
+            background: #D552A3;
+            border-radius: 50%;
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px rgba(0,0,0,0.7);
+            pointer-events: none;
+        }
+
+        .ctrl-btn {
+            background-color: #000957; border: 2px solid #00adb5; color: #ffffff;
+            padding: 5px 8px; font-size: 11px; font-weight: bold; border-radius: 10px;
+            cursor: pointer; outline: none; width: 100%; transition: all 0.2s ease; touch-action: manipulation;
+        }
+        .ctrl-btn.active { background-color: #00ff88; color: #1a1a1a; border-color: #00ff88; }
+        .ctrl-btn.speed-active { background-color: #00adb5; color: #1a1a1a; }
+        .ctrl-btn.gyro-active { background-color: #ffce00; color: #1a1a1a; border-color: #ffce00; box-shadow: 0 0 10px rgba(255, 206, 0, 0.6); }
+
+        .cfg-form {
+            max-width: 320px; margin: 10px auto; background: #222;
+            padding: 12px 15px; border-radius: 12px; border: 1px solid #00adb5;
+            text-align: left; font-size: 11px; box-sizing: border-box;
+        }
+        .cfg-form label { display: block; margin-top: 8px; color: #00adb5; font-weight: bold; }
+        .cfg-form input, .cfg-form select {
+            width: 100%; padding: 6px; margin-top: 3px; background: #111;
+            border: 1px solid #444; color: #fff; border-radius: 6px; box-sizing: border-box;
+        }
+
+        #rotate-warning {
+            display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #1a1a1a; z-index: 9999; flex-direction: column;
+            justify-content: center; align-items: center; font-size: 18px; color: #00adb5; text-align: center; padding: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="rotate-warning">📱 Lūdzu, pagrieziet ierīci horizontāli (Landscape)!</div>
+
+    <div class="tab-header">
+        <button id="btn-tab-pults" class="tab-btn active" onclick="showTab('pults-tab')">🎮 Pults</button>
+        <button id="btn-tab-setup" class="tab-btn" onclick="showTab('setup-tab')">⚙️ Iestatījumi</button>
+        <button id="ble-btn" class="ble-connect-btn" onclick="toggleBleConnection()">🔗 Savienot BLE</button>
+    </div>
+
+    <div id="pults-tab" class="tab-content" style="padding: 0;">
+        <div class="dashboard-layout">
+            <div class="throttle-zone">
+                <span id="throttle-label" style="font-size: 10px; color: #00adb5; margin-bottom: 2px;">⬆️ Ātrums ⬇️</span>
+                <div id="joystick-left" class="linear-slider-v">
+                    <div class="slider-center-line-v"></div>
+                    <div id="stick-left" class="linear-stick"></div>
+                </div>
+            </div>
+
+            <div class="center-panel-wrapper">
+                <div style="width: 100%;">
+                    <div id="status-container">
+                        <span id="status-dot"></span>
+                        <span id="status-text">Nav savienots (BLE)</span>
+                    </div>
+
+                    <div class="info-panel">
+                        <div id="battery-info">Baterija: -- V</div>
+                        <div id="signal-info">Signāls: BLE</div>
+                        <div id="dist-info">Šķērslis: -- cm</div>
+                        <div id="state-info">Režīms: Manuāls</div>
+                    </div>
+
+                    <div class="telemetry-bar-container">
+                        <div class="bar-label"><span>Ātrums:</span><span id="val-throttle">0%</span></div>
+                        <div class="progress-bar"><div id="bar-throttle" class="progress-fill"></div></div>
+
+                        <div class="bar-label"><span>Virziens:</span><span id="val-steering">0%</span></div>
+                        <div class="progress-bar"><div id="bar-steering" class="progress-fill"></div></div>
+                    </div>
+                </div>
+
+                <div class="center-control-zone">
+                    <button id="speed-btn" class="ctrl-btn" onclick="toggleSpeedMode()">🐢 Lēni (70%)</button>
+                    <button id="cruise-btn" class="ctrl-btn" onpointerdown="toggleCruise(event)">🔒 Kruīzs: OFF</button>
+                    <button id="auto-btn" class="ctrl-btn" onpointerdown="toggleAuto(event)">🤖 Auto: OFF</button>
+                    <button id="gyro-btn" class="ctrl-btn" onclick="toggleGyro()">📐 Žiroskops: OFF</button>
+                    <button id="brush-btn" class="ctrl-btn" onpointerdown="toggleBrush(event)">🧹 Birstes: OFF</button>
+                </div>
+            </div>
+
+            <div class="steering-zone">
+                <span id="steering-label" style="font-size: 10px; color: #00adb5; margin-bottom: 6px;">⬅️ Virziens ➡️</span>
+                <div id="joystick-right" class="linear-slider-h">
+                    <div class="slider-center-line-h"></div>
+                    <div id="stick-right" class="linear-stick"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="setup-tab" class="tab-content" style="display:none;">
+        <div class="cfg-form">
+            <h3 style="margin: 0 0 8px 0; color: #00ff88; text-align: center;">Konfigurācija (LittleFS)</h3>
+
+            <label>Zemais ātrums (0.1 - 0.9):</label>
+            <input type="number" id="cfg-slow" step="0.05" min="0.1" max="0.9">
+
+            <label>Ramp Interval (ms):</label>
+            <input type="number" id="cfg-interval" min="5" max="100">
+
+            <label>Ramp Step (paātrinājums):</label>
+            <input type="number" id="cfg-step" step="0.5" min="0.5" max="20">
+
+            <label>Failsafe Timeout (ms):</label>
+            <input type="number" id="cfg-timeout" step="50" min="100" max="3000">
+
+            <label>Deadzone slieksnis (%):</label>
+            <input type="number" id="cfg-deadzone" min="0" max="30">
+
+            <label>Minimālais Baterijas Spriegums (V):</label>
+            <input type="number" id="cfg-minvolt" step="0.1" min="6.0" max="25.0">
+
+            <label>Baterijas kalibrācija (voltFactor):</label>
+            <input type="number" id="cfg-voltfactor" step="0.01" min="0.5" max="15.0">
+
+            <label>Stūrēšanas jutīgums (0.2 - 1.0):</label>
+            <input type="number" id="cfg-steersens" step="0.05" min="0.2" max="1.0">
+
+            <label>Miksēšanas režīms (mixMode):</label>
+            <select id="cfg-mixmode">
+                <option value="0">Standarta (Līkumi)</option>
+                <option value="1">Tanku (Griešanās uz vietas)</option>
+            </select>
+
+            <label>Atpakaļgaitas ātruma limits (%):</label>
+            <input type="number" id="cfg-revmax" min="30" max="100">
+
+            <label>Auto šķēršļa distance (cm):</label>
+            <input type="number" id="cfg-autodist" min="10" max="150">
+
+            <label>Auto braukšanas ātrums (%):</label>
+            <input type="number" id="cfg-autospeed" min="20" max="90">
+
+            <label>Auto pagrieziena ilgums (ms):</label>
+            <input type="number" id="cfg-autoturn" step="50" min="200" max="2500">
+
+            <label>Birstes PWM uz GPIO 10 (0–255; ~205 uz paklāja):</label>
+            <input type="number" id="cfg-brushpwm" min="0" max="255">
+
+            <br>
+            <button class="ctrl-btn" style="background: #00ff88; color: #1a1a1a; margin-top: 10px;" onclick="saveSettings()">💾 Saglabāt Atmiņā</button>
+        </div>
+    </div>
+
+    <script>
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", function () {
+                navigator.serviceWorker.register("./service-worker.js").catch(function (err) {
+                    console.error("Service Worker reģistrācijas kļūda:", err);
+                });
+            });
+        }
+
+        const SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+        const RX_CHAR_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+        const TX_CHAR_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+
+        let bleDevice = null;
+        let rxCharacteristic = null;
+        let txCharacteristic = null;
+        let isBleConnected = false;
+        let isWritingBle = false;
+        let queuedCommand = null;
+        let bleLineBuffer = "";
+
+        let manualDisconnect = false;
+        let reconnectTimer = null;
+        let reconnectAttempts = 0;
+        const MAX_RECONNECT_ATTEMPTS = 20;
+
+        var contLeft = document.getElementById('joystick-left');
+        var stickLeft = document.getElementById('stick-left');
+        var contRight = document.getElementById('joystick-right');
+        var stickRight = document.getElementById('stick-right');
+
+        var batteryInfo = document.getElementById('battery-info');
+        var signalInfo = document.getElementById('signal-info');
+        var distInfo = document.getElementById('dist-info');
+        var stateInfo = document.getElementById('state-info');
+        var statusDot = document.getElementById('status-dot');
+        var statusText = document.getElementById('status-text');
+        var bleBtn = document.getElementById('ble-btn');
+
+        var barThrottle = document.getElementById('bar-throttle');
+        var valThrottle = document.getElementById('val-throttle');
+        var barSteering = document.getElementById('bar-steering');
+        var valSteering = document.getElementById('val-steering');
+
+        var maxSpeedFactor = 0.7;
+        var slowSpeedConfig = 0.7;
+        var minVoltConfig = 9.6;
+        var autoDistConfig = 30;
+        var lastLowVoltVibe = 0;
+        var isFastMode = false;
+        var brushState = false;
+        var useGyro = false;
+        var isCruiseActive = false;
+        var isAutoActive = false;
+
+        var throttleVal = 0;
+        var steeringVal = 0;
+        var lastRawThrottle = 0;
+        var lastRawSteering = 0;
+
+        function triggerHaptic(pattern) {
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                try {
+                    navigator.vibrate(pattern);
+                } catch (e) {}
+            }
+        }
+
+        function clearReconnectTimer() {
+            if (reconnectTimer) {
+                clearTimeout(reconnectTimer);
+                reconnectTimer = null;
+            }
+        }
+
+        function setReconnectingStatus(attempt) {
+            statusDot.style.backgroundColor = '#ffce00';
+            statusDot.style.boxShadow = '0 0 8px #ffce00';
+            statusText.innerText = 'Atjauno BLE (' + attempt + '/' + MAX_RECONNECT_ATTEMPTS + ')...';
+            statusText.style.color = '#ffce00';
+            bleBtn.innerText = '⏹️ Apturēt';
+            bleBtn.classList.remove('connected');
+        }
+
+        function updateStatus(connected) {
+            isBleConnected = connected;
+            if (connected) {
+                statusDot.style.backgroundColor = '#00ff88';
+                statusDot.style.boxShadow = '0 0 8px #00ff88';
+                statusText.innerText = 'Savienots (BLE)';
+                statusText.style.color = '#00ff88';
+                bleBtn.innerText = '🔌 Atvienot';
+                bleBtn.classList.add('connected');
+            } else {
+                statusDot.style.backgroundColor = '#ff3333';
+                statusDot.style.boxShadow = '0 0 8px #ff3333';
+                statusText.innerText = 'Nav savienots (BLE)';
+                statusText.style.color = '#ff3333';
+                bleBtn.innerText = '🔗 Savienot BLE';
+                bleBtn.classList.remove('connected');
+                signalInfo.innerText = "Signāls: BLE";
+                distInfo.innerText = "Šķērslis: -- cm";
+                formatAutoState("IDLE");
+            }
+        }
+
+        async function flushBleQueue() {
+            if (!isBleConnected || !rxCharacteristic || isWritingBle || !queuedCommand) return;
+            const cmd = queuedCommand;
+            queuedCommand = null;
+            isWritingBle = true;
+            try {
+                const encoder = new TextEncoder();
+                await rxCharacteristic.writeValueWithoutResponse(encoder.encode(cmd));
+            } catch (err) {
+                try {
+                    const encoder = new TextEncoder();
+                    await rxCharacteristic.writeValue(encoder.encode(cmd));
+                } catch (e2) {}
+            } finally {
+                isWritingBle = false;
+                if (queuedCommand) {
+                    flushBleQueue();
+                }
+            }
+        }
+
+        function sendBleCommand(cmd) {
+            if (!isBleConnected || !rxCharacteristic) return;
+            if (isWritingBle) {
+                queuedCommand = cmd;
+                return;
+            }
+            queuedCommand = cmd;
+            flushBleQueue();
+        }
+
+        function handleBleMessage(line) {
+            if (!line) return;
+            if (line.startsWith("VOLT:")) {
+                var parts = line.split("|");
+                var volt = parseFloat(parts[0].split(":")[1]);
+                batteryInfo.innerText = "Baterija: " + volt.toFixed(2) + " V";
+
+                if (volt > 1.0 && volt < minVoltConfig) {
+                    batteryInfo.style.color = "#ff3333";
+                    if (Date.now() - lastLowVoltVibe > 5000) {
+                        triggerHaptic([100, 60, 100]);
+                        lastLowVoltVibe = Date.now();
+                    }
+                } else {
+                    batteryInfo.style.color = "#ffce00";
+                }
+
+                if (parts.length > 2 && parts[2].startsWith("DIST:")) {
+                    var dist = parseInt(parts[2].split(":")[1]);
+                    if (dist < 0) {
+                        distInfo.innerText = "Šķērslis: >4m";
+                        distInfo.style.color = "#00adb5";
+                    } else {
+                        distInfo.innerText = "Šķērslis: " + dist + " cm";
+                        if (dist <= autoDistConfig) {
+                            distInfo.style.color = "#ff3333";
+                        } else if (dist <= autoDistConfig + 35) {
+                            distInfo.style.color = "#ffce00";
+                        } else {
+                            distInfo.style.color = "#00ff88";
+                        }
+                    }
+                }
+
+                if (parts.length > 3 && parts[3].startsWith("STATE:")) {
+                    formatAutoState(parts[3].split(":")[1]);
+                }
+            } else if (line.startsWith("AUTO:")) {
+                var stateVal = parseInt(line.split(":")[1]);
+                setAutoUI(stateVal === 1);
+            } else if (line.startsWith("CFG:")) {
+                var parts = line.substring(4).split(",");
+                slowSpeedConfig = parseFloat(parts[0]);
+                minVoltConfig = parseFloat(parts[5]);
+                if (!isFastMode) maxSpeedFactor = slowSpeedConfig;
+
+                document.getElementById('cfg-slow').value = parts[0];
+                document.getElementById('cfg-interval').value = parts[1];
+                document.getElementById('cfg-step').value = parts[2];
+                document.getElementById('cfg-timeout').value = parts[3];
+                document.getElementById('cfg-deadzone').value = parts[4];
+                document.getElementById('cfg-minvolt').value = parts[5];
+                document.getElementById('cfg-steersens').value = parts[6];
+                document.getElementById('cfg-mixmode').value = parts[7];
+                document.getElementById('cfg-revmax').value = parts[8];
+                document.getElementById('cfg-voltfactor').value = parts[9];
+                if (parts.length > 11) {
+                    autoDistConfig = parseInt(parts[10]);
+                    document.getElementById('cfg-autodist').value = parts[10];
+                    document.getElementById('cfg-autospeed').value = parts[11];
+                }
+                if (parts.length > 12) {
+                    document.getElementById('cfg-autoturn').value = parts[12];
+                }
+                if (parts.length > 13) {
+                    document.getElementById('cfg-brushpwm').value = parts[13];
+                }
+
+                var btn = document.getElementById('speed-btn');
+                if (!isFastMode) btn.innerText = "🐢 Lēni (" + Math.round(slowSpeedConfig * 100) + "%)";
+            } else if (line === "CFG_SAVED") {
+                alert("Iestatījumi veiksmīgi saglabāti ESP32 atmiņā!");
+            }
+        }
+
+        function onTxNotifications(event) {
+            const decoder = new TextDecoder();
+            const chunk = decoder.decode(event.target.value);
+            bleLineBuffer += chunk;
+            const lines = bleLineBuffer.split(/\r?\n/);
+            bleLineBuffer = lines.pop() || "";
+            for (let i = 0; i < lines.length; i++) {
+                handleBleMessage(lines[i].trim());
+            }
+            if (bleLineBuffer.trim().length > 0 && (bleLineBuffer.includes("|") || bleLineBuffer.startsWith("CFG:") || bleLineBuffer.startsWith("AUTO:") || bleLineBuffer === "CFG_SAVED")) {
+                handleBleMessage(bleLineBuffer.trim());
+                bleLineBuffer = "";
+            }
+        }
+
+        async function connectToSavedDevice() {
+            if (!bleDevice) return;
+            try {
+                const server = await bleDevice.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                rxCharacteristic = await service.getCharacteristic(RX_CHAR_UUID);
+                txCharacteristic = await service.getCharacteristic(TX_CHAR_UUID);
+
+                await txCharacteristic.startNotifications();
+                txCharacteristic.removeEventListener('characteristicvaluechanged', onTxNotifications);
+                txCharacteristic.addEventListener('characteristicvaluechanged', onTxNotifications);
+
+                clearReconnectTimer();
+                reconnectAttempts = 0;
+                updateStatus(true);
+
+                if (!isCruiseActive) {
+                    throttleVal = 0;
+                    steeringVal = 0;
+                }
+                sendBleCommand("GETCFG");
+            } catch (err) {
+                console.warn("Neizdevās atjaunot BLE savienojumu:", err);
+                scheduleReconnect();
+            }
+        }
+
+        function scheduleReconnect() {
+            if (manualDisconnect || !bleDevice || isBleConnected) return;
+            if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+                updateStatus(false);
+                statusText.innerText = 'Savienojums zudis (spied Savienot)';
+                return;
+            }
+            reconnectAttempts++;
+            setReconnectingStatus(reconnectAttempts);
+            clearReconnectTimer();
+            reconnectTimer = setTimeout(() => {
+                connectToSavedDevice();
+            }, 1500);
+        }
+
+        function onBleDisconnected() {
+            isBleConnected = false;
+            rxCharacteristic = null;
+            txCharacteristic = null;
+            isWritingBle = false;
+            queuedCommand = null;
+
+            if (manualDisconnect) {
+                updateStatus(false);
+            } else {
+                scheduleReconnect();
+            }
+        }
+
+        async function connectBle() {
+            if (!navigator.bluetooth) {
+                alert("Šī pārlūkprogramma neatbalsta Web Bluetooth. Izmantojiet Android Chrome vai Edge.");
+                return;
+            }
+            manualDisconnect = false;
+            clearReconnectTimer();
+            reconnectAttempts = 0;
+
+            try {
+                if (!bleDevice) {
+                    bleDevice = await navigator.bluetooth.requestDevice({
+                        filters: [{ name: "ESP32_Robots_BLE" }],
+                        optionalServices: [SERVICE_UUID]
+                    });
+                    bleDevice.addEventListener('gattserverdisconnected', onBleDisconnected);
+                }
+                await connectToSavedDevice();
+            } catch (err) {
+                bleDevice = null;
+                updateStatus(false);
+                console.error("BLE savienojuma kļūda:", err);
+            }
+        }
+
+        function disconnectBle() {
+            manualDisconnect = true;
+            clearReconnectTimer();
+            reconnectAttempts = 0;
+            if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+                bleDevice.gatt.disconnect();
+            }
+            onBleDisconnected();
+        }
+
+        function toggleBleConnection() {
+            triggerHaptic(25);
+            if (isBleConnected || reconnectTimer) {
+                disconnectBle();
+            } else {
+                connectBle();
+            }
+        }
+
+        function formatAutoState(code) {
+            switch (code) {
+                case "FORWARD":
+                    stateInfo.innerText = "Auto: ⬆️ Uz priekšu";
+                    stateInfo.style.color = "#00ff88";
+                    break;
+                case "BACK":
+                    stateInfo.innerText = "Auto: ⬇️ Atpakaļ";
+                    stateInfo.style.color = "#ffce00";
+                    break;
+                case "TURN":
+                    stateInfo.innerText = "Auto: 🔄 Pagrieziens";
+                    stateInfo.style.color = "#ff9900";
+                    break;
+                case "CHECK":
+                    stateInfo.innerText = "Auto: 🔍 Pārbauda virzienu";
+                    stateInfo.style.color = "#00adb5";
+                    break;
+                case "IDLE":
+                default:
+                    stateInfo.innerText = "Režīms: Manuāls";
+                    stateInfo.style.color = "#00adb5";
+                    break;
+            }
+        }
+
+        function setAutoUI(enabled) {
+            isAutoActive = enabled;
+            var btn = document.getElementById('auto-btn');
+            if (isAutoActive) {
+                btn.innerText = "🤖 Auto: ON";
+                btn.classList.add('active');
+                formatAutoState("FORWARD");
+            } else {
+                btn.innerText = "🤖 Auto: OFF";
+                btn.classList.remove('active');
+                formatAutoState("IDLE");
+            }
+        }
+
+        function toggleAuto(e) {
+            if (e) e.preventDefault();
+            triggerHaptic([25, 25, 25]);
+            var nextState = !isAutoActive;
+            if (nextState) {
+                if (isCruiseActive) setCruiseState(false);
+                if (useGyro) setGyroState(false);
+                lastRawThrottle = 0;
+                lastRawSteering = 0;
+                throttleVal = 0;
+                steeringVal = 0;
+                stickLeft.style.top = '50%';
+                stickRight.style.left = '50%';
+            }
+            setAutoUI(nextState);
+            sendBleCommand("AUTO:" + (nextState ? 1 : 0));
+        }
+
+        function setCruiseState(enabled) {
+            isCruiseActive = enabled;
+            var btn = document.getElementById('cruise-btn');
+            var lbl = document.getElementById('throttle-label');
+            if (isCruiseActive) {
+                btn.innerText = "🔒 Kruīzs: ON";
+                btn.classList.add('active');
+                contLeft.classList.add('cruise-mode');
+                lbl.innerText = "🔒 Kruīzs";
+                lbl.style.color = "#00ff88";
+            } else {
+                btn.innerText = "🔒 Kruīzs: OFF";
+                btn.classList.remove('active');
+                contLeft.classList.remove('cruise-mode');
+                lbl.innerText = "⬆️ Ātrums ⬇️";
+                lbl.style.color = "#00adb5";
+            }
+        }
+
+        function toggleCruise(e) {
+            if (e) e.preventDefault();
+            triggerHaptic([25, 30, 25]);
+            if (!isCruiseActive) {
+                if (lastRawThrottle === 0) return;
+                if (isAutoActive) {
+                    setAutoUI(false);
+                    sendBleCommand("AUTO:0");
+                }
+                setCruiseState(true);
+            } else {
+                setCruiseState(false);
+                lastRawThrottle = 0;
+                throttleVal = 0;
+                stickLeft.style.top = '50%';
+            }
+        }
+
+        function setGyroState(enabled) {
+            useGyro = enabled;
+            var btn = document.getElementById('gyro-btn');
+            var lbl = document.getElementById('steering-label');
+            if (useGyro) {
+                btn.innerText = "📐 Žiroskops: ON";
+                btn.classList.add('gyro-active');
+                contRight.classList.add('gyro-mode');
+                lbl.innerText = "📱 Stūrē ar tālruni";
+                lbl.style.color = "#ffce00";
+            } else {
+                btn.innerText = "📐 Žiroskops: OFF";
+                btn.classList.remove('gyro-active');
+                contRight.classList.remove('gyro-mode');
+                lbl.innerText = "⬅️ Virziens ➡️";
+                lbl.style.color = "#00adb5";
+                lastRawSteering = 0;
+                steeringVal = 0;
+                stickRight.style.left = '50%';
+            }
+        }
+
+        function toggleGyro() {
+            triggerHaptic(25);
+            if (!useGyro) {
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    DeviceOrientationEvent.requestPermission()
+                        .then(function(response) {
+                            if (response === 'granted') setGyroState(true);
+                            else alert("Pārlūkprogramma liedza piekļuvi žiroskopam!");
+                        })
+                        .catch(function(err) {
+                            alert("Žiroskopa kļūda: " + err);
+                        });
+                } else {
+                    setGyroState(true);
+                }
+            } else {
+                setGyroState(false);
+            }
+        }
+
+        window.addEventListener('deviceorientation', function(event) {
+            if (!useGyro || event.beta === null) return;
+
+            var tiltLR = event.beta;
+            var screenAngle = (screen.orientation && screen.orientation.angle !== undefined)
+                              ? screen.orientation.angle
+                              : (window.orientation || 90);
+            if (screenAngle === 270 || screenAngle === -90) {
+                tiltLR = -tiltLR;
+            }
+
+            if (Math.abs(tiltLR) < 3) {
+                tiltLR = 0;
+            } else {
+                tiltLR = tiltLR > 0 ? (tiltLR - 3) : (tiltLR + 3);
+            }
+
+            var maxTilt = 32;
+            var clampedLR = Math.max(-maxTilt, Math.min(maxTilt, tiltLR));
+
+            lastRawSteering = Math.round((clampedLR / maxTilt) * 100);
+            steeringVal = Math.round(lastRawSteering * maxSpeedFactor);
+
+            var rect = contRight.getBoundingClientRect();
+            var centerX = rect.width / 2;
+            var maxTravelX = Math.max(40, centerX - 30);
+            var stickX = (clampedLR / maxTilt) * maxTravelX;
+            stickRight.style.left = (centerX + stickX) + 'px';
+        });
+
+        function showTab(tabId) {
+            triggerHaptic(20);
+            document.getElementById('pults-tab').style.display = (tabId === 'pults-tab') ? 'block' : 'none';
+            document.getElementById('setup-tab').style.display = (tabId === 'setup-tab') ? 'block' : 'none';
+
+            document.getElementById('btn-tab-pults').classList.toggle('active', tabId === 'pults-tab');
+            document.getElementById('btn-tab-setup').classList.toggle('active', tabId === 'setup-tab');
+
+            if (tabId === 'setup-tab') {
+                if (useGyro) setGyroState(false);
+                if (isAutoActive) {
+                    setAutoUI(false);
+                    sendBleCommand("AUTO:0");
+                }
+                if (isCruiseActive) {
+                    setCruiseState(false);
+                    lastRawThrottle = 0;
+                    throttleVal = 0;
+                    stickLeft.style.top = '50%';
+                }
+                sendBleCommand("GETCFG");
+            }
+        }
+
+        function saveSettings() {
+            triggerHaptic([30, 40, 30]);
+            var slow = document.getElementById('cfg-slow').value;
+            var interval = document.getElementById('cfg-interval').value;
+            var step = document.getElementById('cfg-step').value;
+            var timeout = document.getElementById('cfg-timeout').value;
+            var deadzone = document.getElementById('cfg-deadzone').value;
+            var minvolt = document.getElementById('cfg-minvolt').value;
+            var voltfactor = document.getElementById('cfg-voltfactor').value;
+            var steersens = document.getElementById('cfg-steersens').value;
+            var mixmode = document.getElementById('cfg-mixmode').value;
+            var revmax = document.getElementById('cfg-revmax').value;
+            var autodist = document.getElementById('cfg-autodist').value;
+            var autospeed = document.getElementById('cfg-autospeed').value;
+            var autoturn = document.getElementById('cfg-autoturn').value;
+            var brushpwm = document.getElementById('cfg-brushpwm').value;
+
+            minVoltConfig = parseFloat(minvolt);
+            autoDistConfig = parseInt(autodist);
+
+            sendBleCommand("SETCFG:" + slow + "," + interval + "," + step + "," + timeout + "," + deadzone + "," + minvolt + "," + steersens + "," + mixmode + "," + revmax + "," + voltfactor + "," + autodist + "," + autospeed + "," + autoturn + "," + brushpwm);
+        }
+
+        function updateValuesWithSpeedFactor() {
+            throttleVal = Math.round(lastRawThrottle * maxSpeedFactor);
+            steeringVal = Math.round(lastRawSteering * maxSpeedFactor);
+            updateTelemetryVisuals(throttleVal, steeringVal);
+        }
+
+        function updateTelemetryVisuals(throttle, steering) {
+            valThrottle.innerText = throttle + "%";
+            valSteering.innerText = steering + "%";
+            barThrottle.style.width = (50 + (throttle / 2)) + '%';
+            barSteering.style.width = (50 + (steering / 2)) + '%';
+        }
+
+        function requestFullscreenAndLandscape() {
+            if (document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().catch(err => {});
+            } else if (document.documentElement.webkitRequestFullscreen) {
+                document.documentElement.webkitRequestFullscreen();
+            }
+            if (screen.orientation && screen.orientation.lock) {
+                screen.orientation.lock('landscape').catch(err => {});
+            }
+        }
+
+        window.addEventListener('click', requestFullscreenAndLandscape, { once: true });
+        window.addEventListener('touchstart', requestFullscreenAndLandscape, { once: true });
+
+        function checkOrientation() {
+            var warning = document.getElementById('rotate-warning');
+            if (window.innerHeight > window.innerWidth) {
+                warning.style.display = 'flex';
+            } else {
+                warning.style.display = 'none';
+            }
+        }
+        window.addEventListener('resize', checkOrientation);
+        window.addEventListener('orientationchange', checkOrientation);
+        checkOrientation();
+
+        function toggleSpeedMode() {
+            triggerHaptic(25);
+            isFastMode = !isFastMode;
+            var btn = document.getElementById('speed-btn');
+            if (isFastMode) {
+                maxSpeedFactor = 1.0;
+                btn.innerText = "🐇 Ātri (100%)";
+                btn.classList.add('speed-active');
+            } else {
+                maxSpeedFactor = slowSpeedConfig;
+                btn.innerText = "🐢 Lēni (" + Math.round(slowSpeedConfig * 100) + "%)";
+                btn.classList.remove('speed-active');
+            }
+            updateValuesWithSpeedFactor();
+        }
+
+        function toggleBrush(e) {
+            if (e) e.preventDefault();
+            triggerHaptic(25);
+            brushState = !brushState;
+            var btn = document.getElementById('brush-btn');
+            if (brushState) {
+                btn.innerText = "🧹 Birstes: ON";
+                btn.classList.add('active');
+            } else {
+                btn.innerText = "🧹 Birstes: OFF";
+                btn.classList.remove('active');
+            }
+            sendBleCommand("BRUSH:" + (brushState ? 1 : 0));
+        }
+
+        function sendData() {
+            if (isBleConnected && !isAutoActive) {
+                sendBleCommand(throttleVal + "," + steeringVal);
+            }
+            if (!isAutoActive) {
+                updateTelemetryVisuals(throttleVal, steeringVal);
+            }
+        }
+
+        setInterval(sendData, 100);
+
+        function setupThrottleSlider() {
+            var activeTouchId = null;
+            var rect = contLeft.getBoundingClientRect();
+            var centerY = rect.height / 2;
+            var maxTravelY = Math.max(40, centerY - 30);
+            var hitEdge = false;
+            var prevSign = 0;
+
+            function moveStick(y) {
+                stickLeft.style.top = (centerY + y) + 'px';
+                lastRawThrottle = Math.max(-100, Math.min(100, Math.round((-y / maxTravelY) * 100)));
+                throttleVal = Math.round(lastRawThrottle * maxSpeedFactor);
+
+                if (Math.abs(lastRawThrottle) === 100 && !hitEdge) {
+                    triggerHaptic(15);
+                    hitEdge = true;
+                } else if (Math.abs(lastRawThrottle) < 95) {
+                    hitEdge = false;
+                }
+
+                var currSign = lastRawThrottle > 4 ? 1 : (lastRawThrottle < -4 ? -1 : 0);
+                if (currSign === 0 && prevSign !== 0) {
+                    triggerHaptic(10);
+                }
+                prevSign = currSign;
+            }
+
+            function recalcSliderBounds() {
+                rect = contLeft.getBoundingClientRect();
+                centerY = rect.height / 2;
+                maxTravelY = Math.max(40, centerY - 30);
+            }
+
+            contLeft.addEventListener('touchstart', function(e) {
+                e.preventDefault();
+                if (activeTouchId === null) {
+                    triggerHaptic(15);
+                    if (isAutoActive) {
+                        setAutoUI(false);
+                        sendBleCommand("AUTO:0");
+                    }
+                    if (isCruiseActive) {
+                        setCruiseState(false);
+                    }
+                    activeTouchId = e.changedTouches[0].identifier;
+                    recalcSliderBounds();
+                    var y = e.changedTouches[0].clientY - rect.top - centerY;
+                    y = Math.max(-maxTravelY, Math.min(maxTravelY, y));
+                    moveStick(y);
+                }
+            });
+            contLeft.addEventListener('touchmove', function(e) {
+                e.preventDefault();
+                for (var i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === activeTouchId) {
+                        var y = e.changedTouches[i].clientY - rect.top - centerY;
+                        y = Math.max(-maxTravelY, Math.min(maxTravelY, y));
+                        moveStick(y);
+                    }
+                }
+            });
+            contLeft.addEventListener('touchend', function(e) {
+                e.preventDefault();
+                for (var i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === activeTouchId) {
+                        triggerHaptic(10);
+                        activeTouchId = null;
+                        hitEdge = false;
+                        prevSign = 0;
+                        if (!isCruiseActive) {
+                            moveStick(0);
+                            stickLeft.style.top = '50%';
+                        }
+                    }
+                }
+            });
+        }
+
+        function setupSteeringSlider() {
+            var activeTouchId = null;
+            var rect = contRight.getBoundingClientRect();
+            var centerX = rect.width / 2;
+            var maxTravelX = Math.max(40, centerX - 30);
+            var hitEdge = false;
+            var prevSign = 0;
+
+            function moveStick(x) {
+                stickRight.style.left = (centerX + x) + 'px';
+                lastRawSteering = Math.max(-100, Math.min(100, Math.round((x / maxTravelX) * 100)));
+                steeringVal = Math.round(lastRawSteering * maxSpeedFactor);
+
+                if (Math.abs(lastRawSteering) === 100 && !hitEdge) {
+                    triggerHaptic(15);
+                    hitEdge = true;
+                } else if (Math.abs(lastRawSteering) < 95) {
+                    hitEdge = false;
+                }
+
+                var currSign = lastRawSteering > 4 ? 1 : (lastRawSteering < -4 ? -1 : 0);
+                if (currSign === 0 && prevSign !== 0) {
+                    triggerHaptic(10);
+                }
+                prevSign = currSign;
+            }
+
+            function recalcSliderBounds() {
+                rect = contRight.getBoundingClientRect();
+                centerX = rect.width / 2;
+                maxTravelX = Math.max(40, centerX - 30);
+            }
+
+            contRight.addEventListener('touchstart', function(e) {
+                e.preventDefault();
+                if (useGyro) return;
+                if (activeTouchId === null) {
+                    triggerHaptic(15);
+                    if (isAutoActive) {
+                        setAutoUI(false);
+                        sendBleCommand("AUTO:0");
+                    }
+                    activeTouchId = e.changedTouches[0].identifier;
+                    recalcSliderBounds();
+                    var x = e.changedTouches[0].clientX - rect.left - centerX;
+                    x = Math.max(-maxTravelX, Math.min(maxTravelX, x));
+                    moveStick(x);
+                }
+            });
+            contRight.addEventListener('touchmove', function(e) {
+                e.preventDefault();
+                if (useGyro) return;
+                for (var i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === activeTouchId) {
+                        var x = e.changedTouches[i].clientX - rect.left - centerX;
+                        x = Math.max(-maxTravelX, Math.min(maxTravelX, x));
+                        moveStick(x);
+                    }
+                }
+            });
+            contRight.addEventListener('touchend', function(e) {
+                e.preventDefault();
+                if (useGyro) return;
+                for (var i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === activeTouchId) {
+                        triggerHaptic(10);
+                        activeTouchId = null;
+                        hitEdge = false;
+                        prevSign = 0;
+                        moveStick(0);
+                        stickRight.style.left = '50%';
+                    }
+                }
+            });
+        }
+
+        setupThrottleSlider();
+        setupSteeringSlider();
+    </script>
+</body>
+</html>
